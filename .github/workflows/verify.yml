@@ -10,21 +10,34 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: |
-            11
-            17
-      - uses: gradle/actions/setup-gradle@v4
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v6
+        with:
+          name: minesenger-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  vanilla:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '11'
       - name: Get Minecraft Java 1.16.5 from Mojang
         run: |
           python3 - <<'PY'
@@ -50,10 +63,23 @@ jobs:
           PY
       - name: Verify HTTP and the vanilla command block
         run: |
-          VANILLA_JAVA="$JAVA_HOME_11_X64/bin/java" VANILLA_JAR=/tmp/minesenger-server.jar \
-            python3 -m unittest -v gateway.test_server
-      - uses: actions/upload-artifact@v4
+          VANILLA_JAR=/tmp/minesenger-server.jar python3 -m unittest -v gateway.test_server
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, vanilla]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
         with:
           name: minesenger-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+      - name: Publish verified debug APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mv app-debug.apk "minesenger-$TAG-debug.apk"
+          gh release create "$TAG" "minesenger-$TAG-debug.apk" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --generate-notes
