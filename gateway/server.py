@@ -109,7 +109,8 @@ class Minecraft:
         label = 'Minesenger ' + uuid4().hex[:12]
         command = 'say ' + chat
         custom_name = snbt(json.dumps({'text': label}, ensure_ascii=False))
-        block_data = '{Command:' + snbt(command) + ',CustomName:' + custom_name + ',auto:1b}'
+        stored_command = snbt(command)
+        block_data = '{Command:' + stored_command + ',CustomName:' + custom_name + ',auto:1b}'
         block = 'minecraft:command_block'
         location = self.position
         create = (
@@ -118,7 +119,7 @@ class Minecraft:
         )
         remove = (
             f'execute if block {location} {block} '
-            f'if data block {location} {{CustomName:{custom_name}}} '
+            f'if data block {location} {{Command:{stored_command}}} '
             f'run setblock {location} minecraft:air'
         )
         with self.condition:
